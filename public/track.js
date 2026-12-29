@@ -78,10 +78,28 @@
     if(/github\.com/i.test(href)){ send('contact_click', { method:'github' }); return; }
   }, true);
 
+  // scroll depth: how far down the page they got. One `scroll` event per
+  // milestone (25/50/75/100, once each) plus the max % on the `engaged` beacon.
+  // Counts only real scrolling, so a page shorter than the screen stays 0.
+  var maxScroll=0, sMarks={25:0,50:0,75:0,100:0}, sBusy=false;
+  function scrollPct(){
+    var d=document.documentElement, b=document.body||d;
+    var h=Math.max(d.scrollHeight,b.scrollHeight)-window.innerHeight;
+    if(h<=0) return 0;
+    return Math.max(0,Math.min(100,Math.round((window.scrollY||d.scrollTop||0)/h*100)));
+  }
+  addEventListener('scroll', function(){
+    if(sBusy) return; sBusy=true;
+    setTimeout(function(){ sBusy=false;
+      var p=scrollPct(); if(p>maxScroll) maxScroll=p;
+      [25,50,75,100].forEach(function(m){ if(maxScroll>=m && !sMarks[m]){ sMarks[m]=1; send('scroll', { pct:m, path:PATH }); } });
+    }, 250);
+  }, { passive:true });
+
   // time on page, sent reliably on leave
   var t0=Date.now();
   function leave(){ try{ var sec=Math.round((Date.now()-t0)/1000); if(sec>=3 && navigator.sendBeacon){
-    navigator.sendBeacon(EP+'?e=engaged&r='+R+'&s='+SID+'&d='+encodeURIComponent(JSON.stringify({sec:sec}))); } }catch(e){} }
+    navigator.sendBeacon(EP+'?e=engaged&r='+R+'&s='+SID+'&d='+encodeURIComponent(JSON.stringify({sec:sec, scroll:maxScroll}))); } }catch(e){} }
   addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') leave(); });
   addEventListener('pagehide', leave);
 })();
